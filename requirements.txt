@@ -1,0 +1,18 @@
+huggingface_hub
+--extra-index-url https://download.pytorch.org/whl/cu121
+torch==2.1.2
+--extra-index-url https://download.pytorch.org/whl/cu121
+torchvision==0.16.2
+--extra-index-url https://download.pytorch.org/whl/cu121
+torchaudio==2.1.2 
+
+ultralytics==8.3.168
+lapx>=0.5.2
+paho-mqtt
+numpy==1.24.4
+matplotlib==3.10.1
+pillow==11.1.0
+opencv-python==4.11.0.86
+
+transformers
+xmltodict

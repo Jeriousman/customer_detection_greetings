@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>   
+<conf version="1.0" xml:lang="en">
+     <booth_id>X6999</booth_id>
+     <mqtt_url>mqtt4.beatcorp.io</mqtt_url>
+     <port>1883</port>
+	 <topic>beat/booth/X6999/hello</topic>
+</conf>
