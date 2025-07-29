@@ -1,28 +1,20 @@
 # Ultralytics YOLO 🚀, AGPL-3.0 license
 import traceback
 import time
-from urllib.parse import urlparse
 import cv2
 import logging
 from logging.handlers import TimedRotatingFileHandler
 import numpy as np
 import torch
 import json
-
+import datetime
 from ultralytics import YOLO
 from ultralytics.data.loaders import get_best_youtube_url
-from ultralytics.utils.plotting import Annotator
 from ultralytics.utils.torch_utils import select_device
 
 # gemma3 #
 from PIL import Image
 from transformers import pipeline
-import os
-import datetime
-
-# distance #
-import matplotlib.pyplot as plt
-import ssl
 
 # mqtt #
 import paho.mqtt.client as mqtt
@@ -34,9 +26,6 @@ booth_id = root.find('booth_id').text
 TOPIC = root.find('topic').text
 HOST = root.find('mqtt_url').text
 PORT = int(root.find('port').text)
-# CA_FILE = "./rootCa.crt"
-# CRT_FILE = "./server.crt"
-# KEY_FILE = "./server.key"
 
 ###############################################
 #               Logger Setting                #
@@ -72,7 +61,6 @@ logger_storage = logging.getLogger("Result")
 logger_storage.setLevel(logging.INFO)
 logger_storage.addHandler(handler)
 
-
 # gemma3 model load 
 torch._dynamo.config.disable = True
 model_path = "./weights"
@@ -81,19 +69,12 @@ pipe = pipeline(
     "image-text-to-text",
     model=model_path,
     device="cuda:0",
-    torch_dtype=torch.bfloat16
+    torch_dtype=torch.bfloat16,
+    model_kwargs={
+        "low_cpu_mem_usage": True,   # HuggingFace transformers 로드 시 메모리 최적화
+        "torchscript": False         # (일부 모델에서만) JIT 비활성화
+    }
     )
-
-# for model config #
-class Config_model:
-    def __init__(self):
-        with open('./configs/config_hello.json', 'r') as f:
-            data = json.load(f)
-        self.device = data['device']
-        logger.info(f"device: {self.device}")
-        print(f"device: {self.device}")
-        self.output_dir = data["output_dir"]
-
 
 def crop_and_pad(frame, box, margin_percent):
     """Crop box with margin and take square crop from frame."""
@@ -120,17 +101,14 @@ def crop_and_pad(frame, box, margin_percent):
 def cam_load():
     cam_list = ["/dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.3:1.0-video-index0"]
     logger.info(f'cam list: {cam_list}')
-    print(f'cam list: {cam_list}')
 
     for idx, camera in enumerate(cam_list):
         cap = cv2.VideoCapture(camera)
         # 카메라 연결 확인
         if not cap.isOpened():
             logger.info(f"#{idx}, {camera}: Failed ")
-            print(f"#{idx}, {camera}: Failed ")
         else:
             logger.info(f"#{idx}, {camera}: Success!")
-            print(f"#{idx}, {camera}: Success!")
             cap.release()
             return camera
         cap.release()
@@ -138,30 +116,19 @@ def cam_load():
     return False
 
 
-def distance_person(frame, annotator, results, infos, config):
+def distance_person(frame, results, infos):
     if results.boxes.id is not None:
-        labels= []
         boxes = results.boxes.xyxy.cpu()
         track_ids = results.boxes.id.int().cpu().tolist()
         clss = results.boxes.cls.cpu().tolist()
         center_point = infos['center_point']
         pixel_per_meter = infos['pixel_per_meter']
-        txt_color = infos['txt_color']
-        txt_background = infos['txt_background']
-        bbox_clr = infos['bbox_clr']
         distance_list = []
 
         for box, track_id, cls in zip(boxes, track_ids, clss):
-            annotator.box_label(box, label=str(track_id), color=bbox_clr)
             # x1은 가로 중앙, y1은 세로 가장 아래. 발 위치를 기준으로 거리를 재야 키에 영향을 받지 않음.
             x1, y1 = int((box[0] + box[2]) // 2), int(box[3])
-            cv2.arrowedLine(annotator.im, center_point, (x1, y1), bbox_clr, thickness=2,tipLength=0.05)
-            
             distance = (center_point[1] - y1) / pixel_per_meter
-
-            text_size, _ = cv2.getTextSize(f"{track_id}_{distance:.2f}m", cv2.FONT_HERSHEY_SIMPLEX, 0.5, 2)
-            cv2.rectangle(frame, (int(box[0]), int(box[1]) - text_size[1] - 10), (int(box[0]) + text_size[0] + 10, int(box[1])), txt_background, -1)
-            cv2.putText(frame, f"{track_id}_{distance:.2f}m", (int(box[0]), int(box[1]) - 5), cv2.FONT_HERSHEY_SIMPLEX, 0.5, txt_color, 2)
             distance_list.append(round(distance, 3))
 
         return distance_list
@@ -179,19 +146,12 @@ def on_disconnect(client, userdata, flags, rc=0):
     logger.info(srt(rc))
 
 def on_publish(client, userdata, mid):
-    print("In on_pub callback mid= ", mid)
+    pass
 
 def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
     # for MQTT init #
     try:
         client = mqtt.Client()
-        # test 할때만 인증서 설정
-        #client.tls_set(
-        #    ca_certs=CA_FILE,
-        #    certfile=CRT_FILE,
-        #    keyfile=KEY_FILE,
-        #    tls_version=ssl.PROTOCOL_TLSv1_2
-        #)
         client.on_connect = on_connect
         client.on_disconnect = on_disconnect
         client.on_publish = on_publish
@@ -200,10 +160,6 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
         client.loop_start()
         logger.info("MQTT Init Done!!")
         
-        # for config #
-        config = Config_model()
-        os.makedirs(config.output_dir, exist_ok=True)
-
         # Initialize models and device
         device = select_device(device)
         yolo_model = YOLO(weights)
@@ -213,8 +169,8 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
             cam_path = cam_load()
             if cam_path != False:
                 cap = cv2.VideoCapture(cam_path)
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280) # 640
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1024) # 480
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1024)
                 cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 cap.read()
                 time.sleep(2)
@@ -228,46 +184,38 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
         # Get video properties
         frame_width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
         frame_height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        fps = cap.get(cv2.CAP_PROP_FPS)
         
         # for distance #
         # Center point and pixel per meter for distance calculation
-        infos = {'frame_width': int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
-                'frame_height': int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-                'center_point': (frame_width//2, frame_height),
+        infos = {'center_point': (frame_width//2, frame_height),
                 'pixel_per_meter': 298,#130
-                'txt_color':(0, 0, 0),
-                'txt_background':(255, 255, 255),
-                'bbox_clr' :(255, 0, 255)}
-
+                }
 
         while cap.isOpened():
+            time.sleep(0.5)  # cpu 부하를 막기위해 잠깐 쉼
             start_all = time.time()
             success, frame = cap.read()
             if not success:
                 break
-            annotator = Annotator(frame, line_width=3, font_size=15, pil=False)
             
             # Track only person class
-            results = yolo_model.track(frame, persist=True, classes=[0])  
-            #if results[0].boxes.id is not None:
-                #cv2.imwrite(f"./{config.output_dir}/origin_img.jpg", frame)
+            results = yolo_model.track(frame, persist=True, classes=[0])
 
-            dist_result = distance_person(frame, annotator, results[0], infos, config)      
+            # distance calc
+            dist_result = distance_person(frame, results[0], infos)
 
-            # 거리 안에 들어오면 행동감지 + 남녀노소 실행, 1.8 -> 2.3
+            # 거리 안에 들어오면 행동감지 + 남녀노소 실행
             if dist_result is not None and any(x < 2.3 for x in dist_result):
+                logger.info('[*] Start action recog!')
+                
                 # 가장 가까운 index 찾기
                 min_dist_index = dist_result.index(min(dist_result))
-                logger.info('[*] Start action recog!')
-            
                 boxes = results[0].boxes.xyxy.cpu().numpy()
                 track_ids = results[0].boxes.id.cpu().numpy()
 
                 # 해당 인덱스의 데이터 추출
                 box = boxes[min_dist_index]
                 track_id = track_ids[min_dist_index]
-                annotator_action = Annotator(frame, line_width=2, font_size=15, pil=False)
 
                 # test(x1, y1, x2, y2)
                 x1, y1, x2, y2 = map(int, box)
@@ -298,10 +246,15 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
                 logger.info(f"age/gender inference time: {time.time() - start}")
                 result_age_gender = output[0]["generated_text"][-1]["content"]
                 logger.info(f"age/gender result: {result_age_gender}")
-
-                # 서양인 이미지 위주로 학습되었기 때문에, 한국인 나이 추론 시 보정 필요.
-                ages = int(result_age_gender.split(",")[0]) + 4
-                gender_fin = result_age_gender.split(",")[1]
+                
+                # output이 10,male 과 같은 형태가 아닌 경우 넘기게끔
+                try:
+                     # 서양인 이미지 위주로 학습되었기 때문에, 한국인 나이 추론 시 보정 필요.
+                    ages = int(result_age_gender.split(",")[0]) + 4
+                    gender_fin = result_age_gender.split(",")[1]
+                except:
+                    logger.error(traceback.format_exc())
+                    continue
 
                 # age 기준: 소아: 9세 이하, 성인: 10세 이상
                 if ages < 10:
@@ -354,27 +307,12 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
                 
                 result_motion = False
                 if result_action.lower() == "yes":
-                    color = (0, 0, 255)
                     result_motion = True
-                    # save image
-                    yes_datetime = datetime.datetime.now()
-                    yes_name = yes_datetime.strftime("%Y%m%d-%H%M%S")
-                    label_text = f"{result_action}, {gender_fin}, {ages_fin}, {hello_location}"
-                    annotator_action.box_label(box, label_text, color=color)
-                    # 확인용으로 저장, 추후에는 삭제 필요
-                    os.makedirs(f"./{config.output_dir}/hello_yes", exist_ok=True)
-                    #cv2.imwrite(f"./{config.output_dir}/hello_yes/hello_{yes_name}_{hello_location}.jpg", frame)
-                else:
-                    color=(200, 20, 20)
-                    result_motion = False
-                    label_text = f"{result_action}, {gender_fin}, {ages_fin}, {hello_location}"
-                    annotator_action.box_label(box, label_text, color=color)
-                ########### 남녀노소 끝 ##############
-                
-                # save image
-                os.makedirs(config.output_dir, exist_ok=True)
-                #cv2.imwrite(f"./{config.output_dir}/out_action.jpg", frame)
 
+                else:
+                    result_motion = False
+
+                ########### 남녀노소 끝 ##############
                 # 모든 결과를 전송하기 직전의 timestamp
                 temp_now = datetime.datetime.now()
                 timestamp = temp_now.strftime('%Y-%m-%d %H:%M:%S') + f'.{temp_now.microsecond:06d}'
@@ -388,14 +326,13 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
 
                 # When you need to reset the tracker
                 yolo_model.predictor.trackers[0].reset()
-                end_all = time.time()                                      
+                end_all = time.time()
                 logger.info(f"Total time: {end_all - start_all}")                 
 
             else:
                 continue
 
         cap.release()
-
     except:
         logger.error(traceback.format_exc())
 
