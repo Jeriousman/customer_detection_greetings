@@ -17,6 +17,8 @@ from ultralytics.utils.torch_utils import select_device
 # gemma3 #
 from PIL import Image
 from transformers import pipeline
+import os
+import datetime
 
 # distance #
 import matplotlib.pyplot as plt
@@ -32,6 +34,9 @@ booth_id = root.find('booth_id').text
 TOPIC = root.find('topic').text
 HOST = root.find('mqtt_url').text
 PORT = int(root.find('port').text)
+# CA_FILE = "./rootCa.crt"
+# CRT_FILE = "./server.crt"
+# KEY_FILE = "./server.key"
 
 ###############################################
 #               Logger Setting                #
@@ -79,6 +84,17 @@ pipe = pipeline(
     torch_dtype=torch.bfloat16
     )
 
+# for model config #
+class Config_model:
+    def __init__(self):
+        with open('./configs/config_hello.json', 'r') as f:
+            data = json.load(f)
+        self.device = data['device']
+        logger.info(f"device: {self.device}")
+        print(f"device: {self.device}")
+        self.output_dir = data["output_dir"]
+
+
 def crop_and_pad(frame, box, margin_percent):
     """Crop box with margin and take square crop from frame."""
     x1, y1, x2, y2 = map(int, box)
@@ -104,14 +120,17 @@ def crop_and_pad(frame, box, margin_percent):
 def cam_load():
     cam_list = ["/dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.3:1.0-video-index0"]
     logger.info(f'cam list: {cam_list}')
+    print(f'cam list: {cam_list}')
 
     for idx, camera in enumerate(cam_list):
         cap = cv2.VideoCapture(camera)
         # 카메라 연결 확인
         if not cap.isOpened():
             logger.info(f"#{idx}, {camera}: Failed ")
+            print(f"#{idx}, {camera}: Failed ")
         else:
             logger.info(f"#{idx}, {camera}: Success!")
+            print(f"#{idx}, {camera}: Success!")
             cap.release()
             return camera
         cap.release()
@@ -160,12 +179,19 @@ def on_disconnect(client, userdata, flags, rc=0):
     logger.info(srt(rc))
 
 def on_publish(client, userdata, mid):
-    pass
+    print("In on_pub callback mid= ", mid)
 
 def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
     # for MQTT init #
     try:
         client = mqtt.Client()
+        # test 할때만 인증서 설정
+        #client.tls_set(
+        #    ca_certs=CA_FILE,
+        #    certfile=CRT_FILE,
+        #    keyfile=KEY_FILE,
+        #    tls_version=ssl.PROTOCOL_TLSv1_2
+        #)
         client.on_connect = on_connect
         client.on_disconnect = on_disconnect
         client.on_publish = on_publish
@@ -174,6 +200,10 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
         client.loop_start()
         logger.info("MQTT Init Done!!")
         
+        # for config #
+        config = Config_model()
+        os.makedirs(config.output_dir, exist_ok=True)
+
         # Initialize models and device
         device = select_device(device)
         yolo_model = YOLO(weights)
@@ -183,8 +213,8 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
             cam_path = cam_load()
             if cam_path != False:
                 cap = cv2.VideoCapture(cam_path)
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280)
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1024)
+                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 1280) # 640
+                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 1024) # 480
                 cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
                 cap.read()
                 time.sleep(2)
@@ -219,15 +249,18 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
             annotator = Annotator(frame, line_width=3, font_size=15, pil=False)
             
             # Track only person class
-            results = yolo_model.track(frame, persist=True, classes=[0])
-            # distance calc
+            results = yolo_model.track(frame, persist=True, classes=[0])  
+            #if results[0].boxes.id is not None:
+                #cv2.imwrite(f"./{config.output_dir}/origin_img.jpg", frame)
+
             dist_result = distance_person(frame, annotator, results[0], infos, config)      
 
-            # 거리 안에 들어오면 행동감지 + 남녀노소 실행
+            # 거리 안에 들어오면 행동감지 + 남녀노소 실행, 1.8 -> 2.3
             if dist_result is not None and any(x < 2.3 for x in dist_result):
-                logger.info('[*] Start action recog!')
                 # 가장 가까운 index 찾기
                 min_dist_index = dist_result.index(min(dist_result))
+                logger.info('[*] Start action recog!')
+            
                 boxes = results[0].boxes.xyxy.cpu().numpy()
                 track_ids = results[0].boxes.id.cpu().numpy()
 
@@ -323,16 +356,24 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
                 if result_action.lower() == "yes":
                     color = (0, 0, 255)
                     result_motion = True
+                    # save image
+                    yes_datetime = datetime.datetime.now()
+                    yes_name = yes_datetime.strftime("%Y%m%d-%H%M%S")
                     label_text = f"{result_action}, {gender_fin}, {ages_fin}, {hello_location}"
                     annotator_action.box_label(box, label_text, color=color)
-
+                    # 확인용으로 저장, 추후에는 삭제 필요
+                    os.makedirs(f"./{config.output_dir}/hello_yes", exist_ok=True)
+                    #cv2.imwrite(f"./{config.output_dir}/hello_yes/hello_{yes_name}_{hello_location}.jpg", frame)
                 else:
                     color=(200, 20, 20)
                     result_motion = False
                     label_text = f"{result_action}, {gender_fin}, {ages_fin}, {hello_location}"
                     annotator_action.box_label(box, label_text, color=color)
                 ########### 남녀노소 끝 ##############
-
+                
+                # save image
+                os.makedirs(config.output_dir, exist_ok=True)
+                #cv2.imwrite(f"./{config.output_dir}/out_action.jpg", frame)
 
                 # 모든 결과를 전송하기 직전의 timestamp
                 temp_now = datetime.datetime.now()
@@ -347,13 +388,14 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
 
                 # When you need to reset the tracker
                 yolo_model.predictor.trackers[0].reset()
-                end_all = time.time()
+                end_all = time.time()                                      
                 logger.info(f"Total time: {end_all - start_all}")                 
 
             else:
                 continue
 
         cap.release()
+
     except:
         logger.error(traceback.format_exc())
 
