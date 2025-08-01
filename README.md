@@ -4,7 +4,7 @@
 
 ---
 
-## 0. 사전 조건
+## 1. 사전 조건
 
 - NVIDIA GPU가 장착되어 있어야 하며, 다음이 설치되어 있어야 합니다:
   - **NVIDIA Driver** (CUDA 12.1 호환 버전 이상)
@@ -12,7 +12,7 @@
 
 ---
 
-##  1. 저장소 클론
+##  2. 저장소 클론
 
 HTTP 방식으로 저장소를 클론합니다:
 
@@ -22,21 +22,6 @@ git clone http://<bitbucket_repo_url>.git
 
 - 비밀번호 입력이 필요합니다.
 - SSH가 아닌 HTTP를 사용합니다.
-
----
-
-##  2. 카메라 경로 설정
-
-설정 파일을 엽니다:
-
-```
-./greetings_module/configs/config_mq.xml
-```
-
-'<cam_path>' 항목을 배포 대상 PC에 연결된 **인사 모듈용 카메라의 by-path 경로**로 수정합니다:
-
-
-- `ls -l /dev/v4l/by-path/` 등으로 확인 가능
 
 ---
 
