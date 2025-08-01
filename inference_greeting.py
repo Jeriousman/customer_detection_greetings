@@ -26,6 +26,7 @@ booth_id = root.find('booth_id').text
 TOPIC = root.find('topic').text
 HOST = root.find('mqtt_url').text
 PORT = int(root.find('port').text)
+CAM_PATH = root.find('cam_path').text
 
 ###############################################
 #               Logger Setting                #
@@ -99,7 +100,7 @@ def crop_and_pad(frame, box, margin_percent):
 
 
 def cam_load():
-    cam_list = ["/dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.3:1.0-video-index0"]
+    cam_list = CAM_PATH
     logger.info(f'cam list: {cam_list}')
 
     for idx, camera in enumerate(cam_list):
