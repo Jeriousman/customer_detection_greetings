@@ -8,5 +8,5 @@ unzip weights.zip
 mkdir logs
 sudo cp /home/sdt/workspace/greetings_module/greetings_module.service /etc/systemd/system/
 sudo systemctl enable greetings_module.service
-sudo systemctl start greetings_module.services
+sudo systemctl start greetings_module.service
 echo "설치 완료!"
