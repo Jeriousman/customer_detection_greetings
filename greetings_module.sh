@@ -1,5 +1,5 @@
 #!/bin/bash
 
-source /home/sdt/workspace/greeting_modules/venv/bin/activate
+source /home/sdt/workspace/greetings_module/venv/bin/activate
 python3 -V
-python3 /home/sdt/workspace/greeting_modules/inference_greeting.py
+python3 /home/sdt/workspace/greetings_module/inference_greeting.py

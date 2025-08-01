@@ -1,12 +1,12 @@
 [Unit]
-Description=Socket server for snapshot 
+Description=greetings module 
 
 [Service]
 Type=simple
-ExecStart=/home/sdt/workspace/greeting_modules/greetings_module.sh
-StandardError=file:/var/log/greeting_module_error.log
+ExecStart=/home/sdt/workspace/greetings_module/greetings_module.sh
+StandardError=file:/var/log/greetings_module_error.log
 Restart=on-failure
-WorkingDirectory=/home/sdt/worksapce/greeting_modules
+WorkingDirectory=/home/sdt/worksapce/greetings_module
 ExecStop=/bin/kill $MAINPID
 
 [Install]
