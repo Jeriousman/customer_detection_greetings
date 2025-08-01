@@ -13,6 +13,6 @@ numpy==1.24.4
 matplotlib==3.10.1
 pillow==11.1.0
 opencv-python==4.11.0.86
-
+gdown
 transformers
 xmltodict
