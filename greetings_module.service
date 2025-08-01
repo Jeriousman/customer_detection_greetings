@@ -3,10 +3,10 @@ Description=Socket server for snapshot
 
 [Service]
 Type=simple
-ExecStart=/home/sdt/workspace/mlmv/greeting_modules/greetings_module.sh
+ExecStart=/home/sdt/workspace/greeting_modules/greetings_module.sh
 StandardError=file:/var/log/greeting_module_error.log
 Restart=on-failure
-WorkingDirectory=/home/sdt/worksapce/mlmv/greeting_modules
+WorkingDirectory=/home/sdt/worksapce/greeting_modules
 ExecStop=/bin/kill $MAINPID
 
 [Install]
