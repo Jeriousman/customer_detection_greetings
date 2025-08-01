@@ -100,20 +100,16 @@ def crop_and_pad(frame, box, margin_percent):
 
 
 def cam_load():
-    cam_list = CAM_PATH
-    logger.info(f'cam list: {cam_list}')
-
-    for idx, camera in enumerate(cam_list):
-        cap = cv2.VideoCapture(camera)
-        # 카메라 연결 확인
-        if not cap.isOpened():
-            logger.info(f"#{idx}, {camera}: Failed ")
-        else:
-            logger.info(f"#{idx}, {camera}: Success!")
-            cap.release()
-            return camera
+    logger.info(f'CAM_PATH: {CAM_PATH}')
+    cap = cv2.VideoCapture(CAM_PATH)
+    # 카메라 연결 확인
+    if not cap.isOpened():
+        logger.info(f"{CAM_PATH}: Failed ")
+    else:
+        logger.info(f"{CAM_PATH}: Success!")
         cap.release()
-
+        return CAM_PATH
+    cap.release()
     return False
 
 
@@ -250,7 +246,7 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
                 
                 # output이 10,male 과 같은 형태가 아닌 경우 넘기게끔
                 try:
-                     # 서양인 이미지 위주로 학습되었기 때문에, 한국인 나이 추론 시 보정 필요.
+                    # 서양인 이미지 위주로 학습되었기 때문에, 한국인 나이 추론 시 보정 필요.
                     ages = int(result_age_gender.split(",")[0]) + 4
                     gender_fin = result_age_gender.split(",")[1]
                 except:
