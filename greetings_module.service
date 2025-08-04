@@ -1,11 +1,13 @@
 [Unit]
-Description=greetings module 
+Description=Socket server for snapshot 
+
 
 [Service]
 Type=simple
-ExecStart=/home/sdt/workspace/greetings_module/greetings_module.sh
-StandardError=file:/var/log/greetings_module_error.log
+ExecStart=/home/sdt/workspace/greetings_module/venv/bin/python3 /home/sdt/workspace/greetings_module/inference_greeting.py
+StandardError=file:/var/log/greeting_module_error.log
 Restart=on-failure
+RestartSec=2
 WorkingDirectory=/home/sdt/workspace/greetings_module
 ExecStop=/bin/kill $MAINPID
 
