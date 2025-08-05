@@ -9,12 +9,11 @@
 - NVIDIA GPU가 장착되어 있어야 하며, 다음이 설치되어 있어야 합니다:
   - **NVIDIA Driver** (CUDA 12.1 호환 버전 이상)
   - **CUDA 12.1 Runtime**
-
 ---
 
 ##  2. 저장소 클론
 
-HTTP 방식으로 저장소를 클론합니다:
+"/home/sdt/workspace/mlmv/" 위치에서 HTTP 방식으로 저장소를 클론합니다:
 
 ```
 git clone http://<bitbucket_repo_url>.git
