@@ -296,11 +296,11 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
                 loc_line_R = (frame_w // 3)*2
 
                 if center_x < loc_line_L:
-                    hello_location = "L"
+                    hello_location = "R"
                 elif loc_line_L <= center_x <= loc_line_R:
                     hello_location = "C"
                 else:
-                    hello_location = "R"
+                    hello_location = "L"
                 
                 result_motion = False
                 if result_action.lower() == "yes":
