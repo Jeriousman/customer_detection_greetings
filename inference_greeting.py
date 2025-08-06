@@ -218,7 +218,7 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
                 inference_roi = frame[y1:y2, x1:x2]
                 inference_roi_PIL = Image.fromarray(inference_roi)
 
-                ######### 남녀노소 구분 ############
+                ######### 남녀노소 구분 #############
                 now_datetime = datetime.datetime.now()
                 bname = now_datetime.strftime("%Y%m%d-%H%M%S")
                 prompt = (
