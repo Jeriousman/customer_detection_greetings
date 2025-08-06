@@ -214,7 +214,6 @@ def run(weights: str = "yolo11s.pt", device: str = "cuda:0"):
                 box = boxes[min_dist_index]
                 track_id = track_ids[min_dist_index]
 
-                # test(x1, y1, x2, y2)
                 x1, y1, x2, y2 = map(int, box)
                 inference_roi = frame[y1:y2, x1:x2]
                 inference_roi_PIL = Image.fromarray(inference_roi)
